@@ -17,7 +17,6 @@ from database import db_session
 from routers import notes, users, files
 
 
-# --- ПРИЛОЖЕНИЕ ---
 description = """
 ChimichangApp API helps you do awesome stuff. 🚀
 
@@ -53,7 +52,6 @@ app = FastAPI(title="NoteManager",
 
 STATIC_DIR = Path(".") / "static"
 
-# 2. Подключаем статику к главному приложению
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 

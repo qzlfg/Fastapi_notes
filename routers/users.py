@@ -27,7 +27,6 @@ def register(user: UserCreate, session: Session = Depends(get_session)):
     if existing_user:
         raise HTTPException(status_code=400, detail="Username already registered")
 
-    # Хешируем пароль перед сохранением
     hashed_pwd = get_password_hash(user.password)
     new_user = User(username=user.username, hashed_password=hashed_pwd)
 
@@ -36,14 +35,11 @@ def register(user: UserCreate, session: Session = Depends(get_session)):
     return JSONResponse(status_code=status.HTTP_201_CREATED, content={"message": "User created successfully"})
 
 
-# 2. Логин (получение токена)
-# Используем OAuth2PasswordRequestForm для совместимости со Swagger UI
 @router.post("/token", dependencies=[Depends(RateLimiter(times=5, seconds=60))])
 def login(form_data: OAuth2PasswordRequestForm = Depends(), session: Session = Depends(get_session)):
     statement = select(User).where(User.username == form_data.username)
     user = session.exec(statement).first()
 
-    # Проверяем пользователя и пароль
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=400, detail="Incorrect username or password", headers={"WWW-Authenticate": "Basic"})
 
@@ -59,7 +55,6 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), session: Session = D
 
 @router.post("/refresh", response_model=Token)
 def refresh_access_token(request: RefreshTokenRequest, session: Session = Depends(get_session)):
-    # 1. Пытаемся расшифровать Refresh Token
     try:
         payload = jwt.decode(request.refresh_token, REFRESH_SECRET_KEY, algorithms=[ALGORITHM])
         username: str = payload.get("sub")
@@ -68,14 +63,11 @@ def refresh_access_token(request: RefreshTokenRequest, session: Session = Depend
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid refresh token")
 
-    # 2. Проверяем, существует ли юзер (вдруг его удалили/забанили)
     statement = select(User).where(User.username == username)
     user = session.exec(statement).first()
     if user is None:
         raise HTTPException(status_code=401, detail="User not found")
 
-    # 3. Выдаем НОВУЮ пару токенов
-    # (Обычно рефреш токен тоже обновляют, чтобы продлить сессию еще на 7 дней)
     new_access_token = create_access_token(data={"sub": user.username})
     new_refresh_token = create_refresh_token(data={"sub": user.username})
 
@@ -91,19 +83,16 @@ def get_current_user_profile(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/users/me/password")
-async def change_password( # Сделайте функцию async!
+async def change_password(
         password_data: UserChangePassword,
         current_user: User = Depends(get_current_user),
         session: Session = Depends(get_session)
 ):
-    # 1. Проверяем старый пароль
     if not verify_password(password_data.old_password, current_user.hashed_password):
         raise HTTPException(status_code=400, detail="Старый пароль неверен")
 
-    # 2. Хешируем новый пароль
     new_hashed_password = get_password_hash(password_data.new_password)
 
-    # 3. Обновляем данные в БД
     current_user.hashed_password = new_hashed_password
     session.add(current_user)
     session.commit()

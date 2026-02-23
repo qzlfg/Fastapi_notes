@@ -19,7 +19,7 @@ REFRESH_TOKEN_EXPIRE_DAYS = 7
 
 class Token(SQLModel):
     access_token: str
-    refresh_token: str  # <--- НОВОЕ
+    refresh_token: str
     token_type: str
 
 class RefreshTokenRequest(SQLModel):

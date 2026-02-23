@@ -24,9 +24,7 @@ def notes_key_builder(
     cache_kwargs.pop('current_user', None)
     cache_kwargs.pop('session', None)
 
-    # 🔥 ВАЖНОЕ ИСПРАВЛЕНИЕ:
     # Убираем параметр nocache, который шлет фронтенд.
-    # Теперь для Redis запросы с nocache=1 и nocache=2 БУДУТ ОДИНАКОВЫМИ.
     cache_kwargs.pop('nocache', None)
     # Также убираем _t, если ты его использовал
     cache_kwargs.pop('_t', None)

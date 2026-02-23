@@ -21,3 +21,6 @@ env/
 
 # Логи
 *.log
+
+static/uploads/*
+!static/uploads/.gitkeep
