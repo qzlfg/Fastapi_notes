@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Окружение (из вашего скриншота)
+.venv/
+venv/
+env/
+
+# Конфиденциальные данные
+.env
+
+# Базы данных (из вашего скриншота)
+*.db
+*.sqlite3
+
+# IDE (PyCharm/VS Code)
+.idea/
+.vscode/
+
+# Логи
+*.log

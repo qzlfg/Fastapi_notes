@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мои Заметки (Markdown + Files)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
+
+    <style>
+        body { background-color: #f8f9fa; padding-top: 20px; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+
+        /* Карточки */
+        .card { margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); transition: 0.2s; cursor: pointer; border: none; }
+        .card:hover { transform: translateY(-3px); box-shadow: 0 10px 15px rgba(0,0,0,0.1); }
+
+        /* Кнопки и бейджи */
+        .delete-btn { color: #dc3545; opacity: 0.6; transition: 0.2s; font-size: 1.2rem; }
+        .delete-btn:hover { opacity: 1; transform: scale(1.1); }
+        .tag-badge { font-size: 0.8em; margin-right: 5px; cursor: pointer; transition: 0.2s; }
+        .tag-badge:hover { background-color: #495057 !important; }
+
+        /* Утилиты */
+        .force-hide { display: none !important; }
+
+        /* --- СТИЛИ ДЛЯ MARKDOWN --- */
+        /* --- СТИЛИ ДЛЯ MARKDOWN (ОБРЕЗКА + СКРЫТИЕ КАРТИНОК) --- */
+        .markdown-preview {
+            font-size: 0.95rem;
+            color: #495057;
+
+            /* ✂️ 1. ОБРЕЗКА ТЕКСТА */
+            overflow: hidden;
+            display: -webkit-box;
+            -webkit-line-clamp: 4;        /* Сколько строк показывать (4 строки) */
+            -webkit-box-orient: vertical; /* Ориентация блока */
+
+            min-height: 40px; /* Минимальная высота, если текста мало */
+        }
+
+        /* Стили заголовков внутри превью, чтобы не занимали много места */
+        .markdown-preview h1, .markdown-preview h2, .markdown-preview h3 {
+            font-size: 1rem;
+            font-weight: bold;
+            margin: 0 0 5px 0;
+        }
+
+        .markdown-preview p { margin-bottom: 0.5rem; }
+        .markdown-preview ul, .markdown-preview ol { padding-left: 1.2rem; margin-bottom: 0.5rem; }
+
+        /* 🖼️ 2. СКРЫВАЕМ КАРТИНКИ В СПИСКЕ */
+        /* Картинка есть в коде, но пользователь её не видит в превью */
+        .markdown-preview img {
+            display: none !important;
+        }
+
+        .markdown-preview blockquote { border-left: 3px solid #ccc; padding-left: 10px; color: #777; }
+
+        /* --- СТИЛИ МОДАЛЬНЫХ ОКОН --- */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); z-index: 1000;
+            display: flex; justify-content: center; align-items: center;
+            backdrop-filter: blur(4px);
+            opacity: 0; visibility: hidden; transition: 0.3s;
+        }
+        .modal-overlay.active { opacity: 1; visibility: visible; }
+
+        .editor-window {
+            background: white;
+
+            /* Стартовые размеры */
+            width: 90%;
+            height: 85vh;
+
+            /* 🔥 ВАЖНО: Настройки растягивания */
+            resize: both;          /* Появляется уголок справа снизу */
+            overflow: hidden;      /* Обязательно для работы resize */
+
+            /* Ограничения, чтобы не сломать верстку */
+            min-width: 320px;      /* Не меньше телефона */
+            min-height: 400px;
+            max-width: 98vw;       /* Можно растянуть почти на весь экран */
+            max-height: 98vh;
+
+            border-radius: 16px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.2);
+            display: flex;
+            flex-direction: column;
+
+            /* Анимацию появления лучше немного упростить, чтобы она не мешала ресайзу */
+            transform: scale(1);
+            transition: opacity 0.3s;
+        }
+        .modal-overlay.active .editor-window { transform: scale(1); }
+
+        .editor-header {
+            padding: 15px 30px; border-bottom: 1px solid #f0f0f0; background: #fff;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .editor-body {
+            flex-grow: 1; padding: 30px; overflow-y: auto; display: flex; flex-direction: column;
+        }
+
+        .editor-input-title { font-size: 2rem; font-weight: 700; border: none; outline: none; width: 100%; margin-bottom: 15px; color: #212529; }
+        .editor-input-tags { font-size: 1rem; color: #6c757d; border: none; outline: none; width: 100%; margin-bottom: 25px; padding-bottom: 8px; border-bottom: 1px solid #e9ecef; }
+        .editor-textarea { flex-grow: 1; border: none; outline: none; resize: none; font-size: 1.15rem; line-height: 1.7; color: #212529; font-family: 'Consolas', 'Monaco', monospace; }
+        ::placeholder { color: #adb5bd; }
+
+        /* --- СТИЛИ ДЛЯ ВКЛАДОК (TABS) --- */
+        .editor-tabs {
+            display: flex;
+            border-bottom: 1px solid #dee2e6;
+            margin-bottom: 15px;
+        }
+
+        .editor-tab {
+            padding: 10px 20px;
+            cursor: pointer;
+            border: 1px solid transparent;
+            border-bottom: none;
+            border-radius: 8px 8px 0 0;
+            color: #6c757d;
+            font-weight: 500;
+            background: transparent;
+        }
+
+        .editor-tab:hover { color: #495057; background: #f8f9fa; }
+
+        .editor-tab.active {
+            color: #0d6efd;
+            background: #fff;
+            border-color: #dee2e6;
+            border-bottom-color: #fff;
+            margin-bottom: -1px; /* Чтобы перекрыть линию снизу */
+        }
+
+        /* Область контента */
+        .tab-content {
+            flex-grow: 1;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            min-height: 0; /* Важно для скролла */
+        }
+
+        /* Поле ввода */
+        .editor-textarea {
+            width: 100%;
+            height: 100%;
+            resize: none;
+            font-family: 'Consolas', monospace;
+            border: 1px solid #ced4da;
+            border-radius: 0 0 8px 8px; /* Скругляем только низ */
+            padding: 15px;
+            display: block; /* По умолчанию показываем */
+        }
+
+        /* Превью (Скрыто по умолчанию) */
+        .preview-area {
+            display: none; /* Скрыто */
+            width: 100%;
+            height: 100%;
+            padding: 15px;
+            border: 1px solid #ced4da;
+            border-radius: 0 0 8px 8px;
+            overflow-y: auto;
+            background: #fafafa;
+        }
+
+        .preview-area.active { display: block; }
+
+        /* Картинки в превью */
+        .preview-area img {
+            max-width: 100%;
+            border-radius: 8px;
+            margin: 10px 0;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+    [data-bs-theme="dark"] body {
+            background-color: #121212 !important;
+            color: #e0e0e0;
+        }
+
+    /* Карточки */
+    [data-bs-theme="dark"] .card {
+        background-color: #1e1e1e;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        border: 1px solid #333;
+    }
+    [data-bs-theme="dark"] .card:hover {
+        background-color: #252525;
+        box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+    }
+
+    /* Текст внутри карточек (Markdown) */
+    [data-bs-theme="dark"] .markdown-preview {
+        color: #ced4da; /* Светло-серый текст */
+    }
+    [data-bs-theme="dark"] .text-dark {
+        color: #f8f9fa !important; /* Заголовки белые */
+    }
+
+    /* Окно редактора */
+    [data-bs-theme="dark"] .editor-window {
+        background-color: #1e1e1e;
+        box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+        border: 1px solid #444;
+    }
+    [data-bs-theme="dark"] .editor-header {
+        background-color: #1e1e1e;
+        border-bottom: 1px solid #333;
+    }
+
+    /* Поля ввода в редакторе */
+    [data-bs-theme="dark"] .editor-input-title {
+        background-color: transparent;
+        color: #fff;
+    }
+    [data-bs-theme="dark"] .editor-input-tags {
+        background-color: transparent;
+        color: #adb5bd;
+        border-bottom: 1px solid #495057;
+    }
+    [data-bs-theme="dark"] .editor-textarea {
+        background-color: #1e1e1e;
+        color: #e0e0e0;
+        border-color: #495057;
+    }
+    [data-bs-theme="dark"] ::placeholder {
+        color: #6c757d;
+    }
+
+    /* Вкладки редактора */
+    [data-bs-theme="dark"] .editor-tab:hover {
+        background-color: #2c2c2c;
+        color: #fff;
+    }
+    [data-bs-theme="dark"] .editor-tab.active {
+        background-color: #1e1e1e;
+        color: #0d6efd;
+        border-color: #495057;
+        border-bottom-color: #1e1e1e;
+    }
+    [data-bs-theme="dark"] .preview-area {
+        background-color: #252525;
+        border-color: #495057;
+        color: #e0e0e0;
+    }
+
+    /* Панель массовых действий */
+    [data-bs-theme="dark"] #bulk-actions-bar {
+        background: #212529; /* Ещё темнее */
+        border: 1px solid #495057 !important;
+    }
+
+    [data-bs-theme="dark"] .bg-white {
+        background-color: #1e1e1e !important; /* Перебиваем белый цвет */
+        color: #e0e0e0;
+    }
+
+    /* 2. Делаем поля ввода тёмными */
+    [data-bs-theme="dark"] .form-control {
+        background-color: #2b2b2b;
+        border: 1px solid #444;
+        color: #e0e0e0;
+    }
+
+    /* Цвет плейсхолдера (подсказки в поле) */
+    [data-bs-theme="dark"] .form-control::placeholder {
+        color: #888;
+    }
+
+    /* Цвет текста при наборе */
+    [data-bs-theme="dark"] .form-control:focus {
+        background-color: #333;
+        color: #fff;
+        border-color: #0d6efd;
+        box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+    }
+
+    /* Исправляем цвет заголовка "БЫСТРАЯ ЗАМЕТКА" */
+    [data-bs-theme="dark"] h6.text-muted {
+        color: #adb5bd !important;
+    }
+    </style>
+</head>
+<body>
+
+<div class="container pb-5">
+
+    <div id="nav-header" class="d-flex justify-content-between align-items-center mb-5 force-hide">
+        <h3 class="fw-bold text-primary" style="cursor: pointer;" onclick="switchView('active')">
+            📝 Notes App <span class="badge bg-secondary fs-6 align-top">MD</span>
+        </h3>
+
+        <div class="d-flex align-items-center bg-white p-2 rounded shadow-sm border">
+            <button onclick="switchView('active')" class="btn btn-sm px-3 fw-bold btn-primary" id="btn-notes">📄 Заметки</button>
+            <div class="vr mx-2"></div>
+            <button onclick="switchView('trash')" class="btn btn-sm px-3 fw-bold btn-light text-secondary" id="btn-trash">🗑️ Корзина</button>
+        </div>
+
+        <div>
+            <button id="theme-toggle" onclick="toggleTheme()" class="btn btn-link text-decoration-none fs-4 me-2" title="Сменить тему">🌗</button>
+
+            <button onclick="showProfileSection()" class="btn btn-link text-decoration-none text-secondary fw-bold">👤 Профиль</button>
+            <button onclick="logout()" class="btn btn-outline-danger ms-2 btn-sm">Выйти</button>
+        </div>
+    </div>
+
+    <h1 id="main-title" class="text-center mb-5 fw-light">Добро пожаловать</h1>
+
+    <div id="auth-section" class="row justify-content-center">
+        <div class="col-md-5">
+            <div class="card p-4 border-0 shadow-sm">
+                <ul class="nav nav-pills nav-fill mb-4">
+                    <li class="nav-item"><button class="nav-link active" id="login-tab" onclick="switchTab('login')">Вход</button></li>
+                    <li class="nav-item"><button class="nav-link" id="register-tab" onclick="switchTab('register')">Регистрация</button></li>
+                </ul>
+
+                <form id="login-form" onsubmit="handleLogin(event)">
+                    <div class="mb-3">
+                        <input type="text" id="login-username" class="form-control form-control-lg" placeholder="Имя пользователя" required>
+                    </div>
+                    <div class="mb-3">
+                        <input type="password" id="login-password" class="form-control form-control-lg" placeholder="Пароль" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 btn-lg">Войти</button>
+                </form>
+
+                <form id="register-form" onsubmit="handleRegister(event)" style="display: none;">
+                    <div class="mb-3">
+                        <input type="text" id="reg-username" class="form-control form-control-lg" placeholder="Придумайте логин" required>
+                    </div>
+                    <div class="mb-3">
+                        <input type="password" id="reg-password" class="form-control form-control-lg" placeholder="Придумайте пароль" required>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100 btn-lg">Зарегистрироваться</button>
+                </form>
+                <div id="auth-message" class="mt-3 text-center text-danger fw-bold small"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="notes-section" class="force-hide">
+
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h4 class="m-0 fw-bold">Мои записи</h4>
+            <button class="btn btn-primary shadow-sm" onclick="openCreateModal()">
+                ➕ Новая большая заметка
+            </button>
+        </div>
+
+        <div class="card p-4 mb-4 bg-white border-0 shadow-sm">
+            <h6 class="text-muted mb-3 text-uppercase small fw-bold">⚡️ Быстрая заметка</h6>
+            <form onsubmit="createQuickNote(event)">
+                <div class="row g-2">
+                    <div class="col-md-3"><input type="text" id="quick-title" class="form-control" placeholder="Заголовок" required></div>
+                    <div class="col-md-5"><input type="text" id="quick-content" class="form-control" placeholder="Текст (MD поддерживается)..." required></div>
+                    <div class="col-md-2"><input type="text" id="quick-tags" class="form-control" placeholder="Теги (csv)"></div>
+                    <div class="col-md-2"><button type="submit" class="btn btn-dark w-100">Добавить</button></div>
+                </div>
+            </form>
+        </div>
+
+        <div class="card p-4 mb-4 border-0 shadow-sm">
+
+            <ul class="nav nav-pills mb-4" id="notes-filter-tabs">
+                <li class="nav-item">
+                    <button class="nav-link active fw-bold" onclick="setPinFilter('all', this)">📑 Все заметки</button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link fw-bold" onclick="setPinFilter('pinned', this)">📌 Только важные</button>
+                </li>
+            </ul>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label small text-muted">Поиск</label>
+                    <input type="text" id="search-input" class="form-control" placeholder="🔍 Найти в тексте..." oninput="applyFilters()">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small text-muted">Теги</label>
+                    <input type="text" id="filter-tags" class="form-control" placeholder="🏷 work, idea..." oninput="applyFilters()">
+                </div>
+            </div>
+            <div class="row g-3 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label small text-muted fw-bold">📅 От</label>
+                    <input type="date" id="date-start" class="form-control" onchange="applyFilters()">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small text-muted fw-bold">📅 До</label>
+                    <input type="date" id="date-end" class="form-control" onchange="applyFilters()">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">Сортировка</label>
+                    <select id="sort-by" class="form-select" onchange="applyFilters()">
+                        <option value="date" selected>📅 По дате</option>
+                        <option value="title">🔤 По названию</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex align-items-center">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="sort-pinned-first" onchange="applyFilters()">
+                        <label class="form-check-label small fw-bold" for="sort-pinned-first">📌 Сначала важные</label>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">Порядок</label>
+                    <select id="sort-order" class="form-select" onchange="applyFilters()">
+                        <option value="desc" selected>⬇️ Убывание</option>
+                        <option value="asc">⬆️ Возрастание</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-outline-secondary w-100" onclick="resetFilters()">Сброс</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="notes-list" class="row g-4"></div>
+
+        <div id="pagination-controls" class="d-flex justify-content-center align-items-center mt-5">
+            <button id="prev-btn" class="btn btn-light border me-3 px-4" onclick="changePage(-1)" disabled>← Назад</button>
+            <span class="text-muted">Страница <span id="page-num" class="fw-bold text-dark">1</span></span>
+            <button id="next-btn" class="btn btn-light border ms-3 px-4" onclick="changePage(1)">Вперед →</button>
+        </div>
+    </div>
+
+    <div id="profile-section" class="force-hide">
+        <div class="row justify-content-center">
+            <div class="col-md-6">
+                <div class="card p-5 border-0 shadow">
+                    <h4 class="mb-4">Мой профиль</h4>
+                    <p class="mb-4 text-muted">Вы вошли как: <strong id="profile-username" class="text-dark fs-5">...</strong></p>
+                    <hr class="mb-4">
+                    <h5 class="mb-3">Сменить пароль</h5>
+                    <form onsubmit="changePassword(event)">
+                        <div class="mb-3"><input type="password" id="old-pwd" class="form-control" placeholder="Текущий пароль" required></div>
+                        <div class="mb-3"><input type="password" id="new-pwd" class="form-control" placeholder="Новый пароль" required></div>
+                        <button type="submit" class="btn btn-warning w-100 text-white">Обновить пароль</button>
+                    </form>
+                    <div id="pwd-message" class="mt-3 text-center fw-bold"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<div id="edit-modal" class="modal-overlay">
+    <div class="editor-window">
+        <div class="editor-header">
+            <span class="text-muted small text-uppercase fw-bold">Редактирование</span>
+            <div class="d-flex align-items-center">
+                <span id="autosave-status" class="text-muted small me-3 fw-bold" style="transition: opacity 0.5s;"></span>
+
+                <input type="file" id="edit-file-input" style="display: none;" onchange="handleFileUpload(this, 'edit-content')">
+                <button type="button" class="btn btn-outline-secondary btn-sm me-2" onclick="document.getElementById('edit-file-input').click()">📎 Файл</button>
+
+                <button onclick="closeEditModal()" class="btn btn-light btn-sm me-2">Закрыть</button>
+                <button onclick="submitEdit()" class="btn btn-primary btn-sm px-4">Сохранить</button>
+            </div>
+        </div>
+
+        <div class="editor-body">
+            <input type="hidden" id="edit-id">
+            <input type="text" id="edit-title" class="editor-input-title" placeholder="Заголовок">
+            <input type="text" id="edit-tags" class="editor-input-tags" placeholder="Теги">
+
+            <div class="editor-tabs">
+                <button type="button" class="editor-tab active" onclick="switchEditorMode('edit', 'edit')">✏️ Писать</button>
+                <button type="button" class="editor-tab" onclick="switchEditorMode('edit', 'preview')">👁️ Просмотр</button>
+            </div>
+
+            <div class="tab-content">
+                <textarea id="edit-content" class="editor-textarea" placeholder="Пишите Markdown здесь..."></textarea>
+
+                <div id="edit-preview-area" class="preview-area"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="create-modal" class="modal-overlay">
+    <div class="editor-window">
+        <div class="editor-header">
+            <span class="text-muted small text-uppercase fw-bold">Новая заметка</span>
+            <div>
+                <input type="file" id="create-file-input" style="display: none;" onchange="handleFileUpload(this, 'create-content-full')">
+                <button type="button" class="btn btn-outline-secondary btn-sm me-2" onclick="document.getElementById('create-file-input').click()">📎 Файл</button>
+
+                <button onclick="closeCreateModal()" class="btn btn-light btn-sm me-2">Отмена</button>
+                <button onclick="submitCreateModal()" class="btn btn-success btn-sm px-4">Создать</button>
+            </div>
+        </div>
+        <div class="editor-body">
+            <input type="text" id="create-title-full" class="editor-input-title" placeholder="Заголовок">
+            <input type="text" id="create-tags-full" class="editor-input-tags" placeholder="Теги">
+
+            <div class="editor-tabs">
+                <button type="button" class="editor-tab active" onclick="switchEditorMode('create', 'edit')">✏️ Писать</button>
+                <button type="button" class="editor-tab" onclick="switchEditorMode('create', 'preview')">👁️ Просмотр</button>
+            </div>
+
+            <div class="tab-content">
+                <textarea id="create-content-full" class="editor-textarea" placeholder="Пишите Markdown здесь..."></textarea>
+                <div id="create-preview-area" class="preview-area"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- КОНФИГУРАЦИЯ ---
+    const API_URL = "http://127.0.0.1:8000";
+
+    // Настройка Markdown: Enter = новая строка
+    if (typeof marked !== 'undefined') {
+        marked.setOptions({ breaks: true, gfm: true });
+    }
+
+    function renderMarkdown(text) {
+        if (!text) return "";
+        if (typeof marked === 'undefined') return escapeHtml(text);
+
+        const rawHtml = marked.parse(text);
+
+        // Разрешаем тег img и атрибуты width, height, style
+        return DOMPurify.sanitize(rawHtml, {
+            ADD_TAGS: ['img'],
+            ADD_ATTR: ['src', 'alt', 'width', 'height', 'style']
+        });
+    }
+
+    // Состояние приложения
+    let accessToken = localStorage.getItem("access_token");
+    let refreshToken = localStorage.getItem("refresh_token");
+    let currentOffset = 0;
+
+    let currentView = 'active';
+    let selectedNotes = new Set();
+
+    let autosaveTimer = null;
+    const LIMIT = 12;
+    let filterPinnedOnly = false;
+
+
+    const savedTheme = localStorage.getItem('theme') || 'light';
+    document.documentElement.setAttribute('data-bs-theme', savedTheme);
+    updateThemeIcon(savedTheme);
+
+    // 2. Функция переключения
+    function toggleTheme() {
+        const html = document.documentElement;
+        const current = html.getAttribute('data-bs-theme');
+        const newTheme = current === 'dark' ? 'light' : 'dark';
+
+        html.setAttribute('data-bs-theme', newTheme);
+        localStorage.setItem('theme', newTheme);
+        updateThemeIcon(newTheme);
+    }
+
+    // 3. Обновляем иконку (Солнце/Луна)
+    function updateThemeIcon(theme) {
+        const btn = document.getElementById('theme-toggle');
+        if (btn) {
+            btn.innerText = theme === 'dark' ? '🌙' : '☀️';
+        }
+    }
+
+
+    // --- ЗАПУСК ---
+    if (accessToken) {
+        showNotesSection();
+        restoreEditorSize(); // Восстанавливаем размер окон
+    } else {
+        hideAll();
+        document.getElementById('auth-section').classList.remove('force-hide');
+    }
+
+    // --- УМНЫЙ FETCH ---
+    async function authFetch(url, options = {}) {
+        if (!options.headers) options.headers = {};
+        if (accessToken) options.headers['Authorization'] = `Bearer ${accessToken}`;
+
+        let response;
+        try { response = await fetch(url, options); }
+        catch (error) { alert("Сервер недоступен."); return null; }
+
+        if (response.status === 401 && refreshToken) {
+            const refreshResp = await fetch(`${API_URL}/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refreshToken }) });
+            if (refreshResp.ok) {
+                const data = await refreshResp.json();
+                accessToken = data.access_token;
+                refreshToken = data.refresh_token;
+                localStorage.setItem("access_token", accessToken);
+                localStorage.setItem("refresh_token", refreshToken);
+                options.headers['Authorization'] = `Bearer ${accessToken}`;
+                response = await fetch(url, options);
+            } else {
+                logout();
+                return response;
+            }
+        }
+        return response;
+    }
+
+    // --- НАВИГАЦИЯ UI ---
+    function hideAll() {
+        ['auth-section', 'main-title', 'nav-header', 'notes-section', 'profile-section']
+            .forEach(id => document.getElementById(id)?.classList.add('force-hide'));
+        document.querySelectorAll('.modal-overlay').forEach(el => el.classList.remove('active'));
+    }
+
+    function switchView(mode) {
+        currentView = mode;
+        currentOffset = 0; // Сбрасываем страницу на первую
+
+        // Находим кнопки
+        const btnNotes = document.getElementById('btn-notes');
+        const btnTrash = document.getElementById('btn-trash');
+
+        // Убедимся, что мы видим секцию заметок, а не профиль
+        showNotesSection();
+
+        if (mode === 'active') {
+            // Активны ЗАМЕТКИ
+            btnNotes.classList.remove('btn-light', 'text-secondary');
+            btnNotes.classList.add('btn-primary');
+
+            btnTrash.classList.add('btn-light', 'text-secondary');
+            btnTrash.classList.remove('btn-primary', 'text-white');
+
+            // Показываем кнопку "Новая заметка"
+            document.getElementById('create-btn-container')?.classList.remove('force-hide');
+
+            // Заголовок страницы
+            document.querySelector('#notes-section h4').innerText = "Мои записи";
+        } else {
+            // Активна КОРЗИНА
+            btnNotes.classList.add('btn-light', 'text-secondary');
+            btnNotes.classList.remove('btn-primary');
+
+            btnTrash.classList.remove('btn-light', 'text-secondary');
+            btnTrash.classList.add('btn-primary', 'text-white'); // Корзина становится синей (или красной, если хотите)
+
+            // Скрываем кнопку "Новая заметка" (в корзине нельзя создавать)
+            document.getElementById('create-btn-container')?.classList.add('force-hide');
+
+            // Меняем заголовок
+            document.querySelector('#notes-section h4').innerText = "🗑️ Корзина";
+        }
+
+        // Загружаем данные
+        loadNotesWithFilters();
+    }
+
+    function showNotesSection() { hideAll(); document.getElementById('nav-header').classList.remove('force-hide'); document.getElementById('notes-section').classList.remove('force-hide'); loadNotesWithFilters(); }
+    function showProfileSection() { hideAll(); document.getElementById('nav-header').classList.remove('force-hide'); document.getElementById('profile-section').classList.remove('force-hide'); loadProfile(); }
+    function switchTab(tab) {
+        document.getElementById('login-form').style.display = tab === 'login' ? 'block' : 'none';
+        document.getElementById('register-form').style.display = tab === 'register' ? 'block' : 'none';
+        document.getElementById('login-tab').className = tab === 'login' ? 'nav-link active' : 'nav-link';
+        document.getElementById('register-tab').className = tab === 'register' ? 'nav-link active' : 'nav-link';
+    }
+
+    // --- АВТОРИЗАЦИЯ ---
+    async function handleLogin(e) { e.preventDefault(); const f = new URLSearchParams(); f.append('username', document.getElementById('login-username').value); f.append('password', document.getElementById('login-password').value); const r = await fetch(`${API_URL}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: f }); if (r.ok) { const d = await r.json(); accessToken = d.access_token; refreshToken = d.refresh_token; localStorage.setItem("access_token", accessToken); localStorage.setItem("refresh_token", refreshToken); showNotesSection(); } else { const err = await r.json(); document.getElementById('auth-message').innerText = err.detail || "Ошибка"; } }
+    async function handleRegister(e) { e.preventDefault(); const r = await fetch(`${API_URL}/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: document.getElementById('reg-username').value, password: document.getElementById('reg-password').value }) }); if (r.ok) { alert("Ок! Войдите."); switchTab('login'); } else { const err = await r.json(); document.getElementById('auth-message').innerText = err.detail || "Ошибка"; } }
+    function logout() { localStorage.removeItem("access_token"); localStorage.removeItem("refresh_token"); location.reload(); }
+
+    // --- ЗАГРУЗКА ЗАМЕТОК ---
+    function loadNotesWithFilters() {
+        const q = document.getElementById('search-input').value;
+        const start = document.getElementById('date-start').value;
+        const end = document.getElementById('date-end').value;
+        const tagsRaw = document.getElementById('filter-tags').value;
+        const tags = tagsRaw.split(',').map(t => t.trim()).filter(t => t.length > 0);
+        const sortBy = document.getElementById('sort-by').value;
+        const sortOrder = document.getElementById('sort-order').value;
+        loadNotes(q, start, end, tags, sortBy, sortOrder);
+    }
+
+    function applyFilters() { currentOffset = 0; loadNotesWithFilters(); }
+    function resetFilters() { document.querySelectorAll('#notes-section input').forEach(i => i.value = ''); document.getElementById('sort-by').value = 'date'; document.getElementById('sort-order').value = 'desc'; applyFilters(); }
+    function changePage(dir) { if (dir === 1) currentOffset += LIMIT; else if (dir === -1 && currentOffset > 0) currentOffset -= LIMIT; loadNotesWithFilters(); }
+
+    async function loadNotes(q, start, end, tags, sortBy, sortOrder) {
+        const params = new URLSearchParams();
+
+        // 🔥 ПЕРЕДАЕМ ПАРАМЕТР КОРЗИНЫ
+        if (currentView === 'trash') {
+            params.append("show_deleted", "true");
+        }
+
+        const pinCheckbox = document.getElementById('sort-pinned-first');
+        if (pinCheckbox && pinCheckbox.checked && currentView === 'active') { // Сортировка по пину только в активных
+             params.append("sort_by_pinned", "true");
+        }
+
+        if (q) params.append("q", q);
+        if (start) params.append("date_start", start);
+        if (end) params.append("date_end", end);
+        if (tags) tags.forEach(t => params.append("tags", t));
+        params.append("offset", currentOffset);
+        params.append("sort_by", sortBy);
+        params.append("order", sortOrder);
+
+        const response = await authFetch(`${API_URL}/notes/?${params.toString()}&nocache=${Date.now()}`);
+        if (!response || !response.ok) return;
+        const notes = await response.json();
+
+        // Фильтрация вкладок "Все/Важные" только для активного режима
+        let displayNotes = notes;
+        if (typeof filterPinnedOnly !== 'undefined' && filterPinnedOnly && currentView === 'active') {
+            displayNotes = notes.filter(note => note.is_pinned === true);
+        }
+
+        const list = document.getElementById('notes-list');
+        list.innerHTML = '';
+
+        document.getElementById('page-num').innerText = (currentOffset / LIMIT) + 1;
+        document.getElementById('prev-btn').disabled = (currentOffset === 0);
+        document.getElementById('next-btn').disabled = (notes.length < LIMIT);
+
+        if (notes.length === 0) {
+            const emptyText = currentView === 'trash' ? '🗑 Корзина пуста' : '📭 Заметок нет';
+            if (currentOffset === 0) list.innerHTML = `<div class="text-center text-muted col-12 py-5">${emptyText}</div>`;
+            return;
+        }
+
+        displayNotes.forEach(note => {
+            const dateStr = new Date(note.created_at).toLocaleDateString();
+            let tagsHtml = '';
+            if (note.tags) note.tags.forEach(t => tagsHtml += `<span class="badge bg-secondary tag-badge">#${t}</span>`);
+
+            const safeTitle = escapeHtml(note.title);
+            const safeContentParam = JSON.stringify(note.content || "").replace(/"/g, '&quot;');
+            const safeTitleParam = JSON.stringify(note.title || "").replace(/"/g, '&quot;');
+            const safeTagsParam = JSON.stringify((note.tags||[]).join(',')).replace(/"/g, '&quot;');
+
+            const cleanHtml = renderMarkdown(note.content || "");
+            const isSelected = selectedNotes.has(note.id) ? 'checked' : '';
+
+            // 🔥 РАЗНЫЕ КНОПКИ ДЛЯ КОРЗИНЫ И ОБЫЧНОГО РЕЖИМА
+            let actionButtons = '';
+            let cardClickAction = '';
+            let pinIcon = '';
+
+            if (currentView === 'active') {
+                // ОБЫЧНЫЙ РЕЖИМ
+                const pinClass = note.is_pinned ? "text-danger" : "text-muted opacity-50";
+                pinIcon = note.is_pinned ? '📌 ' : '';
+                cardClickAction = `onclick="openEditModal(${note.id}, ${safeTitleParam}, ${safeContentParam}, ${safeTagsParam})" style="cursor: pointer;"`;
+
+                actionButtons = `
+                    <span class="${pinClass} fw-bold px-2 fs-5" onclick="togglePin(${note.id}, event)">📌</span>
+                    <span class="text-primary fw-bold px-2 fs-5" onclick="shareNote(${note.id}, event)">🔗</span>
+                    <span class="delete-btn" onclick="deleteNote(${note.id}, event)" title="В корзину">✖</span>
+                `;
+            } else {
+                // РЕЖИМ КОРЗИНЫ
+                cardClickAction = `style="cursor: default; opacity: 0.7;"`; // Не открываем редактор в корзине
+                actionButtons = `
+                    <button class="btn btn-sm btn-success me-2" onclick="restoreNote(${note.id}, event)">♻️ Восстановить</button>
+                    <button class="btn btn-sm btn-danger" onclick="hardDeleteNote(${note.id}, event)">🔥 Удалить</button>
+                `;
+            }
+
+            list.innerHTML += `
+                <div class="col-md-4">
+                    <div class="card h-100 p-3 position-relative">
+                        <div class="position-absolute top-0 start-0 p-2" style="z-index: 5;">
+                            <input class="form-check-input border-secondary shadow-sm" type="checkbox"
+                                   style="transform: scale(1.3); cursor: pointer;"
+                                   onchange="toggleSelection(${note.id}, this)" ${isSelected}>
+                        </div>
+
+                        <div ${cardClickAction}>
+                            <div class="d-flex justify-content-between mb-2 ps-4">
+                                <h5 class="card-title text-truncate fw-bold text-dark m-0" style="max-width: 60%">
+                                    ${pinIcon} ${safeTitle}
+                                </h5>
+                                <div class="d-flex align-items-center">
+                                    ${actionButtons}
+                                </div>
+                            </div>
+                            <div class="mb-3 markdown-preview">${cleanHtml}</div>
+                        </div>
+
+                        <div class="mt-auto">
+                           <div class="mb-2">${tagsHtml}</div>
+                           <small class="text-muted" style="font-size: 0.75rem;">📅 ${dateStr}</small>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    // --- ОПЕРАЦИИ ---
+    async function createQuickNote(e) { e.preventDefault(); const title = document.getElementById('quick-title').value; const content = document.getElementById('quick-content').value; const tags = parseTags(document.getElementById('quick-tags').value); await apiCreateNote(title, content, tags); document.getElementById('quick-title').value = ''; document.getElementById('quick-content').value = ''; document.getElementById('quick-tags').value = ''; applyFilters(); }
+
+    function openCreateModal() { document.getElementById('create-title-full').value = ''; document.getElementById('create-content-full').value = ''; document.getElementById('create-tags-full').value = ''; document.getElementById('create-modal').classList.add('active'); }
+    function closeCreateModal() { document.getElementById('create-modal').classList.remove('active'); }
+    async function submitCreateModal() { const title = document.getElementById('create-title-full').value; const content = document.getElementById('create-content-full').value; const tags = parseTags(document.getElementById('create-tags-full').value); await apiCreateNote(title, content, tags); closeCreateModal(); applyFilters(); }
+
+    async function apiCreateNote(title, content, tags) { await authFetch(`${API_URL}/notes/`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, content, tags }) }); }
+
+    function openEditModal(id, title, content, tagsStr) {
+        document.getElementById('edit-id').value = id;
+        document.getElementById('edit-title').value = title;
+        document.getElementById('edit-content').value = content;
+        document.getElementById('edit-tags').value = tagsStr;
+
+        // Очищаем статус при открытии
+        document.getElementById('autosave-status').innerText = "";
+
+        updateLivePreview('edit-content', 'edit-preview-area');
+        document.getElementById('edit-modal').classList.add('active');
+
+        // 🔥 ВКЛЮЧАЕМ СЛЕЖКУ ЗА ИЗМЕНЕНИЯМИ
+        initAutosave(id);
+    }
+
+    function closeEditModal() { document.getElementById('edit-modal').classList.remove('active'); }
+    async function submitEdit() { const id = document.getElementById('edit-id').value; const title = document.getElementById('edit-title').value; const content = document.getElementById('edit-content').value; const tags = parseTags(document.getElementById('edit-tags').value); const response = await authFetch(`${API_URL}/notes/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, content, tags }) }); if (response && response.ok) { closeEditModal(); loadNotesWithFilters(); } else { alert("Ошибка сохранения"); } }
+
+    async function shareNote(id, event) { event.stopPropagation(); const res = await authFetch(`${API_URL}/notes/${id}/share`, { method: 'POST' }); if (res && res.ok) { const data = await res.json(); navigator.clipboard.writeText(data.public_link).then(() => { alert("Ссылка скопирована! \n" + data.public_link); }).catch(err => { prompt("Скопируйте ссылку:", data.public_link); }); } else { alert("Ошибка при создании ссылки"); } }
+
+    // Обычное удаление (в корзину)
+    async function deleteNote(id, event) {
+        event.stopPropagation();
+        // if (!confirm("В корзину?")) return; // Можно убрать подтверждение для мягкого удаления
+        await authFetch(`${API_URL}/notes/${id}`, { method: 'DELETE' });
+        loadNotesWithFilters();
+    }
+
+    // Восстановление
+    async function restoreNote(id, event) {
+        event.stopPropagation();
+        await authFetch(`${API_URL}/notes/${id}/restore`, { method: 'POST' });
+        loadNotesWithFilters();
+    }
+
+    // Полное удаление
+    async function hardDeleteNote(id, event) {
+        event.stopPropagation();
+        if (!confirm("Удалить навсегда? Это действие нельзя отменить.")) return;
+        await authFetch(`${API_URL}/notes/${id}/hard`, { method: 'DELETE' });
+        loadNotesWithFilters();
+    }
+
+
+    function updateLivePreview(sourceId, targetId) {
+        const source = document.getElementById(sourceId);
+        const target = document.getElementById(targetId);
+        if (!source || !target) return;
+        // 🔥 ИСПОЛЬЗУЕМ НОВУЮ ФУНКЦИЮ
+        target.innerHTML = renderMarkdown(source.value);
+    }
+
+    function setPinFilter(mode, btnElement) {
+        // 1. Меняем состояние
+        filterPinnedOnly = (mode === 'pinned');
+
+        // 2. Обновляем вид кнопок (Bootstrap классы)
+        document.querySelectorAll('#notes-filter-tabs .nav-link').forEach(btn => {
+            btn.classList.remove('active', 'bg-primary', 'text-white');
+            btn.classList.add('text-dark');
+        });
+        btnElement.classList.add('active', 'bg-primary', 'text-white');
+        btnElement.classList.remove('text-dark');
+
+        // 3. Сбрасываем страницу и обновляем список
+        currentOffset = 0;
+        loadNotesWithFilters();
+    }
+
+    async function togglePin(id, event) {
+        event.stopPropagation();
+
+        // Предполагаем, что эндпоинт такой (проверь в main.py)
+        const res = await authFetch(`${API_URL}/notes/${id}/pin`, { method: 'PATCH' });
+
+        if (res && res.ok) {
+            loadNotesWithFilters(); // Перезагружаем список
+        } else {
+            alert("Ошибка при закреплении (проверь, создан ли эндпоинт в main.py)");
+        }
+    }
+
+
+    function initAutosave(id) {
+        const fields = ['edit-title', 'edit-content', 'edit-tags'];
+
+        fields.forEach(fieldId => {
+            document.getElementById(fieldId).oninput = () => {
+                // 1. Показываем статус "Печатает..."
+                const statusEl = document.getElementById('autosave-status');
+                statusEl.innerText = "✍️ ...";
+                statusEl.style.color = "#6c757d";
+
+                // 2. Сбрасываем старый таймер (если юзер продолжает печатать)
+                clearTimeout(autosaveTimer);
+
+                // 3. Заводим новый таймер на 1 секунду
+                autosaveTimer = setTimeout(() => performAutosave(id), 1000);
+            };
+        });
+    }
+
+
+    async function performAutosave(id) {
+        const statusEl = document.getElementById('autosave-status');
+        statusEl.innerText = "💾 Сохранение...";
+
+        const title = document.getElementById('edit-title').value;
+        const content = document.getElementById('edit-content').value;
+        const tags = parseTags(document.getElementById('edit-tags').value);
+
+        // Отправляем PATCH запрос (тихо, без alert)
+        const response = await fetch(`${API_URL}/notes/${id}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${accessToken}`
+            },
+            body: JSON.stringify({ title, content, tags })
+        });
+
+        if (response.ok) {
+            statusEl.innerText = "✅ Сохранено";
+            statusEl.style.color = "green";
+
+            // Обновляем список на фоне, чтобы там тоже поменялось (опционально)
+            // loadNotesWithFilters();
+        } else {
+            statusEl.innerText = "❌ Ошибка сохранения";
+            statusEl.style.color = "red";
+        }
+    }
+
+
+    // --- ЗАГРУЗКА ФАЙЛОВ (ИЗМЕНЕНА ДЛЯ HTML-ТЕГОВ) ---
+    async function handleFileUpload(inputElement, textareaId) {
+        const file = inputElement.files[0];
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const textarea = document.getElementById(textareaId);
+        const originalText = textarea.value;
+        textarea.value += "\n⏳ Загрузка файла...";
+
+        try {
+            let response = await fetch(`${API_URL}/upload`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${accessToken}` },
+                body: formData
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                textarea.value = textarea.value.replace("\n⏳ Загрузка файла...", "");
+
+                // 🔥 ТЕПЕРЬ МЫ ВСТАВЛЯЕМ HTML ВМЕСТО MARKDOWN
+                // Это позволяет указать width="100%"
+                textarea.value += `\n<img src="${data.url}" width="100%">\n`;
+
+                const context = textareaId.includes('create') ? 'create' : 'edit';
+                const previewId = context === 'edit' ? 'edit-preview-area' : 'create-preview-area';
+                updateLivePreview(textareaId, previewId);
+                switchEditorMode(context, 'edit');
+            } else {
+                alert("Ошибка загрузки файла");
+                textarea.value = originalText;
+            }
+        } catch (e) {
+            console.error(e);
+            alert("Ошибка сети при загрузке");
+            textarea.value = originalText;
+        } finally {
+            inputElement.value = '';
+        }
+    }
+
+    // --- ФУНКЦИИ МАССОВЫХ ДЕЙСТВИЙ ---
+    function toggleSelection(id, checkbox) {
+        if (checkbox.checked) selectedNotes.add(id);
+        else selectedNotes.delete(id);
+        updateBulkBar();
+    }
+
+    function updateBulkBar() {
+        const bar = document.getElementById('bulk-actions-bar');
+        if (selectedNotes.size > 0) {
+            bar.classList.remove('force-hide');
+            document.getElementById('selected-count').innerText = selectedNotes.size;
+        } else {
+            bar.classList.add('force-hide');
+        }
+    }
+
+    function clearSelection() {
+        selectedNotes.clear();
+        updateBulkBar();
+        loadNotesWithFilters(); // Перерисовать, чтобы убрать галочки
+    }
+
+    async function bulkDelete() {
+        if (selectedNotes.size === 0) return;
+
+        // Если мы в КОРЗИНЕ — удаляем навсегда
+        if (currentView === 'trash') {
+            if (!confirm(`⚠️ УДАЛИТЬ НАВСЕГДА выбранные заметки (${selectedNotes.size} шт.)? Это действие нельзя отменить.`)) return;
+
+            const res = await authFetch(`${API_URL}/notes/bulk/hard_delete`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: Array.from(selectedNotes) })
+            });
+            if (res && res.ok) clearSelection();
+
+        } else {
+            // Если мы в ОБЫЧНЫХ заметках — перемещаем в корзину
+            if (!confirm(`Переместить выбранные в корзину (${selectedNotes.size} шт.)?`)) return;
+
+            const res = await authFetch(`${API_URL}/notes/bulk/delete`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: Array.from(selectedNotes) })
+            });
+            if (res && res.ok) clearSelection();
+        }
+    }
+
+    async function bulkPin() {
+        const res = await authFetch(`${API_URL}/notes/bulk/pin`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: Array.from(selectedNotes) })
+        });
+        if (res && res.ok) clearSelection();
+    }
+
+    // --- УТИЛИТЫ ---
+    function addTagToFilter(tag, event) { event.stopPropagation(); const input = document.getElementById('filter-tags'); let current = parseTags(input.value); if (!current.includes(tag)) { current.push(tag); input.value = current.join(', '); applyFilters(); } }
+    function parseTags(str) { return str.split(',').map(t => t.trim()).filter(t => t.length > 0); }
+    function escapeHtml(text) { if (!text) return ""; return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;"); }
+
+    function switchEditorMode(context, mode) {
+        const textareaId = context === 'edit' ? 'edit-content' : 'create-content-full';
+        const previewId = context === 'edit' ? 'edit-preview-area' : 'create-preview-area';
+        const modalId = context === 'edit' ? 'edit-modal' : 'create-modal';
+
+        const textarea = document.getElementById(textareaId);
+        const preview = document.getElementById(previewId);
+        const modal = document.getElementById(modalId);
+        const tabs = modal.querySelectorAll('.editor-tab');
+
+        if (mode === 'preview') {
+            updateLivePreview(textareaId, previewId);
+            textarea.style.display = 'none';
+            preview.classList.add('active');
+            tabs[0].classList.remove('active');
+            tabs[1].classList.add('active');
+        } else {
+            textarea.style.display = 'block';
+            preview.classList.remove('active');
+            tabs[0].classList.add('active');
+            tabs[1].classList.remove('active');
+        }
+    }
+
+    // --- ПРОФИЛЬ ---
+    async function loadProfile() { const res = await authFetch(`${API_URL}/users/me`); if (res && res.ok) { const data = await res.json(); document.getElementById('profile-username').innerText = data.username; } }
+    async function changePassword(e) { e.preventDefault(); const res = await authFetch(`${API_URL}/users/me/password`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ old_password: document.getElementById('old-pwd').value, new_password: document.getElementById('new-pwd').value }) }); const msg = document.getElementById('pwd-message'); if (res && res.ok) { msg.style.color = 'green'; msg.innerText = "Пароль изменен!"; } else { msg.style.color = 'red'; msg.innerText = "Ошибка"; } }
+
+    // --- ЗАПОМИНАНИЕ РАЗМЕРА ОКОН ---
+    function restoreEditorSize() {
+        const savedW = localStorage.getItem('editor_w');
+        const savedH = localStorage.getItem('editor_h');
+        if (savedW && savedH) {
+            const safeW = Math.min(parseInt(savedW), window.innerWidth - 20);
+            const safeH = Math.min(parseInt(savedH), window.innerHeight - 20);
+            document.querySelectorAll('.editor-window').forEach(win => {
+                win.style.width = safeW + 'px';
+                win.style.height = safeH + 'px';
+            });
+        }
+    }
+
+    document.querySelectorAll('.editor-window').forEach(win => {
+        win.addEventListener('mouseup', function() {
+            localStorage.setItem('editor_w', this.offsetWidth);
+            localStorage.setItem('editor_h', this.offsetHeight);
+        });
+    });
+</script>
+
+<div id="bulk-actions-bar" class="card p-3 shadow-lg border-0 position-fixed start-50 translate-middle-x bottom-0 mb-4 force-hide"
+     style="z-index: 1050; width: 90%; max-width: 600px; background: #343a40; color: white; transition: 0.3s;">
+    <div class="d-flex justify-content-between align-items-center">
+        <span class="fw-bold">Выбрано: <span id="selected-count">0</span></span>
+        <div>
+            <button class="btn btn-light btn-sm me-2" onclick="bulkPin()">📌 Закрепить</button>
+            <button class="btn btn-danger btn-sm" onclick="bulkDelete()">🗑 Удалить</button>
+            <button class="btn btn-outline-light btn-sm ms-3" onclick="clearSelection()">Отмена</button>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>
